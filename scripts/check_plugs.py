@@ -141,8 +141,34 @@ async def main() -> None:
     print("Tip: add the IPs above to TAPO_PLUG_IPS in .env to skip the search next time.")
 
 
+class _Tee:
+    """Writes everything printed to the console into data/check_log.txt as well."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text):
+        for s in self.streams:
+            s.write(text)
+            s.flush()
+
+    def flush(self):
+        for s in self.streams:
+            s.flush()
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":
         # Make Cyrillic plug names print correctly in the Windows console.
         sys.stdout.reconfigure(encoding="utf-8")
-    asyncio.run(main())
+    DATA_DIR.mkdir(exist_ok=True)
+    with open(DATA_DIR / "check_log.txt", "w", encoding="utf-8") as log:
+        sys.stdout = _Tee(sys.__stdout__, log)
+        try:
+            asyncio.run(main())
+        except SystemExit as exc:
+            if exc.code and not isinstance(exc.code, int):
+                print(exc.code)
+            raise SystemExit(1 if exc.code else 0)
+        finally:
+            sys.stdout = sys.__stdout__

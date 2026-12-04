@@ -19,44 +19,27 @@ Tracks how much electricity each electric heater uses, using Tapo P115 smart plu
 
 ## Setup (Windows 11)
 
-### 1. Install Python and Git
+### Quick way
 
-Open **PowerShell** and run:
+1. Clone the repository (or download `windows/bootstrap.ps1`, which installs Git if needed and clones it).
+2. Double-click **`setup.bat`**. It installs Python 3.12 if missing (via `winget`), creates `.venv`, installs the dependencies, creates `.env` from `.env.example` and opens it in Notepad.
+3. Fill in `TAPO_USERNAME` and `TAPO_PASSWORD` (the e-mail and password of your Tapo app account), save and close Notepad. The `.env` file is git-ignored and never leaves your PC.
+4. Double-click **`check.bat`**. The output is also saved to `data/check_log.txt`.
 
-```powershell
-winget install -e --id Python.Python.3.12
-winget install -e --id Git.Git
-```
-
-Close and reopen PowerShell afterwards.
-
-### 2. Get the code
+### Manual way (PowerShell)
 
 ```powershell
-cd $HOME\Documents
 git clone https://github.com/Fluebubble/tapo-heating-tracker.git
 cd tapo-heating-tracker
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-```
-
-If `Activate.ps1` is blocked, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-
-### 3. Create `.env` with your credentials
-
-```powershell
 copy .env.example .env
 notepad .env
-```
-
-Fill in `TAPO_USERNAME` and `TAPO_PASSWORD` (the e-mail and password of your Tapo app account) and save. The `.env` file is listed in `.gitignore` and is never committed.
-
-### 4. Run the connection check
-
-```powershell
 python scripts\check_plugs.py
 ```
+
+### What the check shows
 
 The PC must be on the same Wi-Fi/LAN as the plugs. Expected output: every plug with its name, IP, current power, today's and this month's energy, and kWh per day for the last week.
 
