@@ -171,8 +171,20 @@ def run(cfg: Config, force: bool) -> str:
             return "ok (без Notion)"
         settings = load_settings_log(n, cfg)
         today = datetime.now(cfg.timezone).date()
+        first_day = today - timedelta(days=SYNC_DAYS - 1)
+        # When the settings log changed (new, edited or deleted rows), recompute every day
+        # we have data for, so a correction of an old entry reaches all affected days.
+        settings_hash = hashlib.sha1(
+            json.dumps([(e.heater, e.when.isoformat(), e.set_c, e.mode, e.room_c) for e in settings],
+                       sort_keys=True).encode()
+        ).hexdigest()
+        if settings_hash != store.get("settings_hash"):
+            oldest = store.oldest_energy_utc()
+            if oldest:
+                first_day = min(first_day, oldest.astimezone(cfg.timezone).date())
+            log.info("settings log changed, recomputing from %s", first_day)
         summaries: list[DaySummary] = []
-        for offset in range(SYNC_DAYS - 1, -1, -1):
+        for offset in range((today - first_day).days, -1, -1):
             day = today - timedelta(days=offset)
             start, end = day_bounds(day, cfg.timezone)
             weather = store.weather_between(start, end)
@@ -185,6 +197,7 @@ def run(cfg: Config, force: bool) -> str:
                               cfg.tariff_eur_per_kwh, cfg.base_temperature_c)
                 )
         written = sync_days(n, store, summaries, cfg.notion_days_ds)
+        store.set("settings_hash", settings_hash)
         store.con.commit()
         log.info("notion: %d day row(s) written", written)
 

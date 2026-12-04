@@ -85,6 +85,10 @@ class Store:
         )
         return [(parse_utc(t), wh) for t, wh in cur]
 
+    def oldest_energy_utc(self) -> datetime | None:
+        row = self.con.execute("SELECT MIN(start_utc) FROM energy_hourly").fetchone()
+        return parse_utc(row[0]) if row and row[0] else None
+
     # weather
     def upsert_weather(self, rows: list[tuple[datetime, float]]) -> int:
         self.con.executemany(
