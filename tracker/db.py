@@ -1,0 +1,125 @@
+"""Local SQLite storage for hourly energy and weather data."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS plugs (
+    device_id  TEXT PRIMARY KEY,
+    nickname   TEXT NOT NULL,
+    model      TEXT,
+    ip         TEXT,
+    updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS energy_hourly (
+    device_id  TEXT NOT NULL,
+    start_utc  TEXT NOT NULL,   -- ISO 8601, UTC, start of the hour
+    wh         INTEGER NOT NULL,
+    PRIMARY KEY (device_id, start_utc)
+);
+CREATE TABLE IF NOT EXISTS weather_hourly (
+    time_utc   TEXT PRIMARY KEY, -- ISO 8601, UTC, start of the hour
+    temp_c     REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notion_days (
+    day        TEXT NOT NULL,
+    heater     TEXT NOT NULL,
+    page_id    TEXT NOT NULL,
+    hash       TEXT,
+    PRIMARY KEY (day, heater)
+);
+CREATE TABLE IF NOT EXISTS kv (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+"""
+
+
+def utc_iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_utc(s: str) -> datetime:
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+class Store:
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.con = sqlite3.connect(path)
+        self.con.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.con.commit()
+        self.con.close()
+
+    # plugs
+    def upsert_plug(self, device_id: str, nickname: str, model: str, ip: str) -> None:
+        self.con.execute(
+            "INSERT INTO plugs VALUES (?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET "
+            "nickname=excluded.nickname, model=excluded.model, ip=excluded.ip, updated_at=excluded.updated_at",
+            (device_id, nickname, model, ip, utc_iso(datetime.now(timezone.utc))),
+        )
+
+    def plugs(self) -> list[tuple[str, str, str]]:
+        """(device_id, nickname, ip)"""
+        return list(self.con.execute("SELECT device_id, nickname, ip FROM plugs"))
+
+    # energy
+    def upsert_energy(self, device_id: str, rows: list[tuple[datetime, int]]) -> int:
+        self.con.executemany(
+            "INSERT INTO energy_hourly VALUES (?,?,?) ON CONFLICT(device_id, start_utc) "
+            "DO UPDATE SET wh=excluded.wh",
+            [(device_id, utc_iso(t), wh) for t, wh in rows],
+        )
+        return len(rows)
+
+    def energy_between(self, device_id: str, start: datetime, end: datetime) -> list[tuple[datetime, int]]:
+        cur = self.con.execute(
+            "SELECT start_utc, wh FROM energy_hourly WHERE device_id=? AND start_utc>=? AND start_utc<? "
+            "ORDER BY start_utc",
+            (device_id, utc_iso(start), utc_iso(end)),
+        )
+        return [(parse_utc(t), wh) for t, wh in cur]
+
+    # weather
+    def upsert_weather(self, rows: list[tuple[datetime, float]]) -> int:
+        self.con.executemany(
+            "INSERT INTO weather_hourly VALUES (?,?) ON CONFLICT(time_utc) DO UPDATE SET temp_c=excluded.temp_c",
+            [(utc_iso(t), c) for t, c in rows],
+        )
+        return len(rows)
+
+    def weather_between(self, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
+        cur = self.con.execute(
+            "SELECT time_utc, temp_c FROM weather_hourly WHERE time_utc>=? AND time_utc<? ORDER BY time_utc",
+            (utc_iso(start), utc_iso(end)),
+        )
+        return [(parse_utc(t), c) for t, c in cur]
+
+    # notion sync cache
+    def notion_day(self, day: str, heater: str) -> tuple[str, str] | None:
+        row = self.con.execute(
+            "SELECT page_id, hash FROM notion_days WHERE day=? AND heater=?", (day, heater)
+        ).fetchone()
+        return (row[0], row[1]) if row else None
+
+    def set_notion_day(self, day: str, heater: str, page_id: str, hash_: str) -> None:
+        self.con.execute(
+            "INSERT INTO notion_days VALUES (?,?,?,?) ON CONFLICT(day, heater) "
+            "DO UPDATE SET page_id=excluded.page_id, hash=excluded.hash",
+            (day, heater, page_id, hash_),
+        )
+
+    # key/value
+    def get(self, key: str) -> str | None:
+        row = self.con.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set(self, key: str, value: str) -> None:
+        self.con.execute(
+            "INSERT INTO kv VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value)
+        )

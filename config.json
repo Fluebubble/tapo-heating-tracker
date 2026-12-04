@@ -1,0 +1,21 @@
+{
+  "location": {
+    "name": "Leverkusen",
+    "latitude": 51.03,
+    "longitude": 6.99,
+    "timezone": "Europe/Berlin"
+  },
+  "tariff_eur_per_kwh": 0.35,
+  "heating_base_temperature_c": 18,
+  "heaters": [
+    { "plug": "Tapo P115 mein raum", "name": "Спальня", "power_w": 2500 },
+    { "plug": "Tapo P115 alik",      "name": "Алик",    "power_w": null },
+    { "plug": "Tapo P115 Küche",     "name": "Кухня",   "power_w": 1600 },
+    { "plug": "Tapo P115 Toilette",  "name": "Туалет",  "power_w": 800 }
+  ],
+  "notion": {
+    "days_data_source": "42cc3817-e630-81fd-bc4f-000bbc74af9b",
+    "settings_log_data_source": "42cc3817-e630-8105-9256-000bc7ff9811",
+    "control_page": "42cc3817-e630-813c-acb1-ffdf99c2902d"
+  }
+}
