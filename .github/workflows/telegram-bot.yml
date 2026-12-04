@@ -18,6 +18,8 @@ jobs:
   bot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # the secrets live in this GitHub environment (Settings -> Environments)
+    environment: TELEGRAM_BOT_TOKEN
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
