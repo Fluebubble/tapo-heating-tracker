@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import faulthandler
 import hashlib
 import json
 import logging
@@ -20,6 +21,7 @@ from . import notion as N
 from .config import DATA_DIR, Config, load_config
 from .daily import DaySummary, SettingEntry, day_bounds, summarize
 from .db import Store
+from .net import prefer_ipv4
 from .tapo_source import read_all
 from .weather import fetch_hourly
 
@@ -190,6 +192,10 @@ def main() -> None:
     if sys.platform == "win32" and sys.stdout:
         sys.stdout.reconfigure(encoding="utf-8")
     setup_logging(args.verbose)
+    prefer_ipv4()
+    # watchdog: if anything hangs, write the stack to the log and exit instead of blocking the next runs
+    watchdog_log = open(DATA_DIR / "watchdog.log", "a", encoding="utf-8")
+    faulthandler.dump_traceback_later(600, exit=True, file=watchdog_log)
     cfg = load_config()
     try:
         result = run(cfg, args.force)

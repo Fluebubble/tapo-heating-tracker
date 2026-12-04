@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 
 from . import notion as N
 from .config import Config, load_config
+from .net import prefer_ipv4
 
 BTN_ON = "▶️ Включить сбор"
 BTN_OFF = "⏸ Выключить сбор"
@@ -259,6 +260,7 @@ def summary(cfg: Config) -> None:
 
 
 def main() -> None:
+    prefer_ipv4()
     cfg = load_config()
     mode = sys.argv[1] if len(sys.argv) > 1 else "poll"
     if not cfg.telegram_token or not cfg.notion_token:
