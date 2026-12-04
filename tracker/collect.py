@@ -112,6 +112,20 @@ def sync_days(n: N.Notion, store: Store, summaries: list[DaySummary], days_ds: s
     return written
 
 
+LOCK_FILE = DATA_DIR / "collect.lock"
+
+
+def acquire_lock() -> bool:
+    """Prevents two collectors (scheduled + manual) from running at once."""
+    import os
+    import time
+
+    if LOCK_FILE.exists() and time.time() - LOCK_FILE.stat().st_mtime < 15 * 60:
+        return False
+    LOCK_FILE.write_text(str(os.getpid()))
+    return True
+
+
 def run(cfg: Config, force: bool) -> str:
     n = N.Notion(cfg.notion_token) if cfg.notion_token else None
     if n and not force and not N.is_enabled(n, cfg.notion_control_page):
@@ -197,6 +211,9 @@ def main() -> None:
     watchdog_log = open(DATA_DIR / "watchdog.log", "a", encoding="utf-8")
     faulthandler.dump_traceback_later(600, exit=True, file=watchdog_log)
     cfg = load_config()
+    if not acquire_lock():
+        log.info("another collector is running, exiting")
+        return
     try:
         result = run(cfg, args.force)
         log.info("done: %s", result)
@@ -209,6 +226,8 @@ def main() -> None:
             except Exception:
                 pass
         sys.exit(1)
+    finally:
+        LOCK_FILE.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
