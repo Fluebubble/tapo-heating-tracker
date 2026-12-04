@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Local data (consumption history, debug dumps)
+data/
+*.sqlite
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.pyc
