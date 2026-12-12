@@ -231,3 +231,37 @@ def full_power_streaks(c: Config, s: Store) -> list[tuple[str, int, datetime]]:
 def store_oldest_day(c: Config, s: Store) -> date:
     oldest = s.oldest_energy_utc()
     return oldest.astimezone(c.timezone).date() if oldest else today(c)
+
+
+def report_data(c: Config) -> dict:
+    """Everything the Google Sheets report needs, as plain JSON."""
+    from tracker import notion as N  # local import keeps module import light
+
+    with store() as s:
+        first = store_oldest_day(c, s)
+        items = summaries(c, s, first, today(c))
+        f = month_forecast(c, s)
+    meter = []
+    if c.notion_meter_ds:
+        for r in notion(c).query(c.notion_meter_ds, sorts=[{"property": N.P_METER_DATE, "direction": "ascending"}]):
+            d, v = N.read_date(r, N.P_METER_DATE), N.read_number(r, N.P_METER_VALUE)
+            if d and v is not None:
+                meter.append({"date": d.date().isoformat(), "kwh": v})
+    t = tariffs(c)
+    return {
+        "generated_at": datetime.now(c.timezone).isoformat(timespec="seconds"),
+        "heaters": [{"name": h.name, "power_w": h.power_w, "shared_with": h.shared_with} for h in c.heaters],
+        "days": [
+            {
+                "date": x.day.isoformat(), "heater": x.heater, "kwh": x.kwh, "cost": x.cost_eur,
+                "price": t.on(x.day).price, "out_avg": x.out_avg, "out_min": x.out_min, "out_max": x.out_max,
+                "hdd": x.hdd, "kwh_per_hdd": x.kwh_per_hdd, "set_c": x.set_c, "mode": x.mode,
+                "room_c": x.room_c, "hours": x.hours_with_data,
+            }
+            for x in items
+        ],
+        "tariffs": [{"since": x.since.isoformat(), "price": x.price, "base_month": x.base_month} for x in t.items],
+        "meter": meter,
+        "forecast": {"month_kwh": f.month_kwh, "month_eur": f.month_eur, "forecast_kwh": f.forecast_kwh,
+                     "forecast_eur": f.forecast_eur, "base_eur": f.base_eur, "days_left": f.days_left},
+    }

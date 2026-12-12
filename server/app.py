@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 import logging
 import threading
 from logging.handlers import RotatingFileHandler
@@ -59,6 +60,19 @@ def api_ingest():
         res = core.ingest(core.cfg(), payload)
     log.info("ingest: %s", res)
     return jsonify(res)
+
+
+@app.get("/api/report")
+def api_report():
+    """Read-only data for the Google Sheets report (Apps Script pulls it hourly)."""
+    c = core.cfg()
+    token = request.args.get("token", "")
+    expected = os.getenv("REPORT_TOKEN", "")
+    if not expected or not hmac.compare_digest(token, expected):
+        abort(401)
+    with _lock:
+        data = core.report_data(c)
+    return jsonify(data)
 
 
 @app.post("/tg/<secret>")

@@ -154,8 +154,13 @@ def sync_days(n: N.Notion, store: Store, summaries: list[DaySummary], days_ds: s
             else:
                 page_id = n.create_page(days_ds, props)["id"]
         except N.NotionError as exc:
-            if page_id and "archived" in str(exc).lower():  # row was deleted in Notion: recreate
-                page_id = n.create_page(days_ds, props)["id"]
+            if page_id and "archived" in str(exc).lower():  # row was deleted in Notion
+                found = n.query(days_ds, {"property": N.P_KEY, "rich_text": {"equals": s.key}})
+                if found:  # another row with the same key exists: use it
+                    page_id = found[0]["id"]
+                    n.update_page(page_id, props)
+                else:
+                    page_id = n.create_page(days_ds, props)["id"]
             else:
                 raise
         store.set_notion_day(s.day.isoformat(), s.heater, page_id, digest)
