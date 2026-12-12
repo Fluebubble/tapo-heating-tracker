@@ -73,7 +73,7 @@ class Config:
 def load_config() -> Config:
     load_dotenv(ROOT / ".env")
     # optional second file kept next to the data (git-ignored), e.g. the server token on the PC
-    load_dotenv(DATA_DIR / "server.env")
+    load_dotenv(DATA_DIR / "server.env", override=True)
     raw = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     loc = raw["location"]
     tariff = os.getenv("TARIFF_EUR_PER_KWH") or raw["tariff_eur_per_kwh"]
