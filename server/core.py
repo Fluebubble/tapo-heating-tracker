@@ -230,8 +230,9 @@ def full_power_streaks(c: Config, s: Store) -> list[tuple[str, int, datetime]]:
 
 
 def store_oldest_day(c: Config, s: Store) -> date:
-    oldest = s.oldest_energy_utc()
-    return oldest.astimezone(c.timezone).date() if oldest else today(c)
+    from tracker.sync import oldest_day
+
+    return oldest_day(c, s) or today(c)
 
 
 def report_data(c: Config) -> dict:

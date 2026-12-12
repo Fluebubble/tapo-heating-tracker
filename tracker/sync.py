@@ -170,6 +170,18 @@ def sync_days(n: N.Notion, store: Store, summaries: list[DaySummary], days_ds: s
     return written
 
 
+def oldest_day(cfg: Config, store: Store) -> date | None:
+    """First day with any data: hourly values or the plug's daily totals."""
+    days = []
+    oldest = store.oldest_energy_utc()
+    if oldest:
+        days.append(oldest.astimezone(cfg.timezone).date())
+    daily = store.oldest_daily_day()
+    if daily:
+        days.append(date.fromisoformat(daily))
+    return min(days) if days else None
+
+
 def refresh(cfg: Config, store: Store, n: N.Notion) -> tuple[list[DaySummary], int]:
     """Recomputes recent days (all days when settings or tariffs changed) and writes them to Notion."""
     settings = load_settings_log(n, cfg)
@@ -183,9 +195,7 @@ def refresh(cfg: Config, store: Store, n: N.Notion) -> tuple[list[DaySummary], i
         ).encode()
     ).hexdigest()
     if fingerprint != store.get("inputs_hash"):
-        oldest = store.oldest_energy_utc()
-        if oldest:
-            first_day = min(first_day, oldest.astimezone(cfg.timezone).date())
+        first_day = min(first_day, oldest_day(cfg, store) or first_day)
         log.info("settings/tariffs changed, recomputing from %s", first_day)
     summaries = build_summaries(cfg, store, settings, tariffs, first_day, today)
     written = sync_days(n, store, summaries, cfg.notion_days_ds)
