@@ -1,4 +1,7 @@
 /**
+ * @OnlyCurrentDoc  — limits the script to this one spreadsheet (no access to other files).
+ */
+/**
  * Google Sheets report for tapo-heating-tracker.
  *
  * Paste into Extensions → Apps Script of a Google Sheet, set CONFIG.token, run `setup` once
