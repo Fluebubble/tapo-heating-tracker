@@ -13,3 +13,4 @@ __pycache__/
 
 # Passenger restart marker
 tmp/
+stderr.log

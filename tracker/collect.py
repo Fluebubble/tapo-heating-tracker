@@ -19,7 +19,7 @@ import os
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 
 from . import notion as N
@@ -91,23 +91,29 @@ def run_server_mode(cfg: Config, force: bool) -> str:
             log.warning("server config not available: %s", exc)
     with Store(DATA_DIR / "tracker.db") as store:
         readings = read_plugs(cfg, store)
-    payload = {
-        "sent_at": utc_iso(datetime.now(timezone.utc)),
-        "expected": len(cfg.heaters),
-        "plugs": [
-            {
+        # first run against the server: send the whole local history once (it may reach further back
+        # than the 7 days the plugs keep)
+        backfill = store.get("server_backfilled") != cfg.server_url
+        plugs = []
+        for r in readings:
+            hourly = r.hourly
+            if backfill:
+                oldest = store.oldest_energy_utc() or datetime.now(timezone.utc)
+                hourly = store.energy_between(r.device_id, oldest, datetime.now(timezone.utc) + timedelta(hours=1))
+            plugs.append({
                 "device_id": r.device_id,
                 "nickname": r.nickname,
                 "model": r.model,
                 "ip": r.ip,
                 "current_power_w": r.current_power_w,
-                "hourly": [[utc_iso(t), wh] for t, wh in r.hourly],
-            }
-            for r in readings
-        ],
-    }
-    res = server_call(cfg, "POST", "/api/ingest", payload)
-    return f"sent {len(readings)} plug(s) to server: {res.get('status')}"
+                "hourly": [[utc_iso(t), wh] for t, wh in hourly],
+            })
+        payload = {"sent_at": utc_iso(datetime.now(timezone.utc)), "expected": len(cfg.heaters), "plugs": plugs}
+        res = server_call(cfg, "POST", "/api/ingest", payload)
+        if backfill and res.get("status") == "ok":
+            store.set("server_backfilled", cfg.server_url)
+            store.con.commit()
+    return f"sent {len(readings)} plug(s) to server{' (full history)' if backfill else ''}: {res.get('status')}"
 
 
 def run_local_mode(cfg: Config, force: bool) -> str:
