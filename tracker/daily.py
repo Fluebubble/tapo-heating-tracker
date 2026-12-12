@@ -83,9 +83,11 @@ def summarize(
     tz: ZoneInfo,
     tariff: float,
     base_c: float,
+    daily_wh: int | None = None,
 ) -> DaySummary:
     start, end = day_bounds(day, tz)
-    wh = sum(v for _, v in energy)
+    # the plug's daily total is authoritative when hourly values are incomplete
+    wh = max(sum(v for _, v in energy), daily_wh or 0)
     kwh = round(wh / 1000, 3)
     temps = [c for _, c in weather]
     out_avg = round(sum(temps) / len(temps), 1) if temps else None

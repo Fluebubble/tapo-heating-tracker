@@ -241,11 +241,16 @@ function writeMonth(ss, key, items, heaters) {
     .build();
   sh.insertChart(combo);
 
-  // pie: share of each heater
+  // pie: share of each heater (from a small helper table under the main one)
+  const pieRow = totalRow + 3;
+  header(sh, pieRow, 1, ['Батарея', 'кВт·ч за месяц']);
+  heaters.forEach((h, i) => {
+    const col = sh.getRange(2, 2 + i, n, 1).getA1Notation();
+    sh.getRange(pieRow + 1 + i, 1, 1, 2).setValues([[h, '=SUM(' + col + ')']]);
+  });
+  sh.getRange(pieRow + 1, 2, heaters.length, 1).setNumberFormat('0.0');
   const pie = sh.newChart().setChartType(Charts.ChartType.PIE)
-    .addRange(sh.getRange(1, 2, 1, heaters.length))
-    .addRange(sh.getRange(totalRow, 2, 1, heaters.length))
-    .setTransposeRowsAndColumns(true)
+    .addRange(sh.getRange(pieRow, 1, heaters.length + 1, 2))
     .setOption('title', 'Доля батарей, кВт·ч')
     .setOption('colors', heaters.map((h) => COLORS[h] || '#64748b'))
     .setOption('pieHole', 0.4)

@@ -20,6 +20,12 @@ CREATE TABLE IF NOT EXISTS energy_hourly (
     wh         INTEGER NOT NULL,
     PRIMARY KEY (device_id, start_utc)
 );
+CREATE TABLE IF NOT EXISTS energy_daily (
+    device_id  TEXT NOT NULL,
+    day        TEXT NOT NULL,   -- local date YYYY-MM-DD (as the plug counts it)
+    wh         INTEGER NOT NULL,
+    PRIMARY KEY (device_id, day)
+);
 CREATE TABLE IF NOT EXISTS weather_hourly (
     time_utc   TEXT PRIMARY KEY, -- ISO 8601, UTC, start of the hour
     temp_c     REAL NOT NULL
@@ -82,11 +88,26 @@ class Store:
     # energy
     def upsert_energy(self, device_id: str, rows: list[tuple[datetime, int]]) -> int:
         self.con.executemany(
+            # MAX: a finished hour only grows to its final value. Hours that have dropped out of
+            # the plug's ~7-day memory come back as 0 and must not overwrite the stored value.
             "INSERT INTO energy_hourly VALUES (?,?,?) ON CONFLICT(device_id, start_utc) "
-            "DO UPDATE SET wh=excluded.wh",
+            "DO UPDATE SET wh=MAX(wh, excluded.wh)",
             [(device_id, utc_iso(t), wh) for t, wh in rows],
         )
         return len(rows)
+
+    def upsert_daily(self, device_id: str, rows: list[tuple[str, int]]) -> None:
+        self.con.executemany(
+            "INSERT INTO energy_daily VALUES (?,?,?) ON CONFLICT(device_id, day) DO UPDATE SET wh=MAX(wh, excluded.wh)",
+            [(device_id, d, wh) for d, wh in rows],
+        )
+
+    def daily_wh(self, device_id: str, day: str) -> int | None:
+        row = self.con.execute("SELECT wh FROM energy_daily WHERE device_id=? AND day=?", (device_id, day)).fetchone()
+        return row[0] if row else None
+
+    def daily_all(self, device_id: str) -> list[tuple[str, int]]:
+        return list(self.con.execute("SELECT day, wh FROM energy_daily WHERE device_id=? ORDER BY day", (device_id,)))
 
     def energy_between(self, device_id: str, start: datetime, end: datetime) -> list[tuple[datetime, int]]:
         cur = self.con.execute(

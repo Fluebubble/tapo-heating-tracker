@@ -108,9 +108,10 @@ def build_summaries(
         price = tariffs.on(day).price
         for device_id, heater in devices.items():
             energy = store.energy_between(device_id, start, end)
-            if energy:
+            daily = store.daily_wh(device_id, day.isoformat())
+            if energy or daily:
                 out.append(summarize(day, heater, energy, weather, settings, cfg.timezone, price,
-                                     cfg.base_temperature_c))
+                                     cfg.base_temperature_c, daily))
         day += timedelta(days=1)
     return out
 

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 
 from tapo import ApiClient
 from tapo.requests import EnergyDataInterval
@@ -23,6 +23,7 @@ class PlugReading:
     ip: str
     hourly: list[tuple[datetime, int]]  # (start of hour, UTC-aware), Wh
     current_power_w: int | None
+    daily: list[tuple[str, int]] = field(default_factory=list)  # (local date, Wh), ~3 months
 
 
 async def _read_plug(client: ApiClient, ip: str) -> PlugReading:
@@ -37,7 +38,19 @@ async def _read_plug(client: ApiClient, ip: str) -> PlugReading:
         power = (await plug.get_current_power()).current_power
     except Exception:  # not essential
         power = None
-    return PlugReading(info.device_id, info.nickname, info.model, ip, hourly, power)
+    daily: list[tuple[str, int]] = []
+    try:  # daily totals for this and the previous quarter (the plug keeps ~3 months)
+        q_start = date(end.year, 3 * ((end.month - 1) // 3) + 1, 1)
+        prev = q_start - timedelta(days=1)
+        starts = [date(prev.year, 3 * ((prev.month - 1) // 3) + 1, 1), q_start]
+        for st in starts:
+            res = await plug.get_energy_data(EnergyDataInterval.Daily, st, timezone=tz)
+            for e in res.entries:
+                if e.energy is not None and e.energy > 0:
+                    daily.append((e.start_date_time.astimezone(tz).date().isoformat(), e.energy))
+    except Exception as exc:
+        log.warning("daily data of %s failed: %s", ip, exc)
+    return PlugReading(info.device_id, info.nickname, info.model, ip, hourly, power, daily)
 
 
 async def discover(client: ApiClient, target: str) -> dict[str, str]:

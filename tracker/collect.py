@@ -54,6 +54,35 @@ def acquire_lock() -> bool:
     return True
 
 
+def self_update() -> None:
+    """Keeps the PC copy in sync with GitHub (at most every 3 hours); new code runs next time."""
+    import subprocess
+
+    from .config import ROOT
+
+    marker = DATA_DIR / "last_update"
+    if marker.exists() and time.time() - marker.stat().st_mtime < 3 * 3600:
+        return
+    marker.touch()
+    try:
+        def git(*args):
+            return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=120)
+
+        before = git("rev-parse", "HEAD").stdout.strip()
+        if git("fetch", "-q", "origin").returncode != 0:
+            return
+        after = git("rev-parse", "origin/main").stdout.strip()
+        if after and after != before:
+            changed = git("diff", "--name-only", before, after).stdout
+            git("reset", "-q", "--hard", "origin/main")
+            if "requirements.txt" in changed:
+                subprocess.run([sys.executable.replace("pythonw", "python"), "-m", "pip", "install", "-q", "-r",
+                                str(ROOT / "requirements.txt")], timeout=600)
+            log.info("self-update: %s -> %s", before[:7], after[:7])
+    except Exception as exc:
+        log.warning("self-update failed: %s", exc)
+
+
 def server_call(cfg: Config, method: str, path: str, body: dict | None = None) -> dict:
     req = urllib.request.Request(
         f"{cfg.server_url}{path}",
@@ -75,6 +104,7 @@ def read_plugs(cfg: Config, store: Store) -> list[PlugReading]:
     for r in readings:
         store.upsert_plug(r.device_id, r.nickname, r.model, r.ip)
         store.upsert_energy(r.device_id, r.hourly)
+        store.upsert_daily(r.device_id, r.daily)
         store.set_power(r.device_id, r.current_power_w, now)
     store.con.commit()
     log.info("plugs read: %d of %d", len(readings), len(cfg.heaters))
@@ -107,6 +137,7 @@ def run_server_mode(cfg: Config, force: bool) -> str:
                 "ip": r.ip,
                 "current_power_w": r.current_power_w,
                 "hourly": [[utc_iso(t), wh] for t, wh in hourly],
+                "daily": [[d, wh] for d, wh in r.daily],
             })
         payload = {"sent_at": utc_iso(datetime.now(timezone.utc)), "expected": len(cfg.heaters), "plugs": plugs}
         res = server_call(cfg, "POST", "/api/ingest", payload)
@@ -170,6 +201,7 @@ def main() -> None:
         sys.exit(1)
     finally:
         LOCK_FILE.unlink(missing_ok=True)
+        self_update()
 
 
 if __name__ == "__main__":

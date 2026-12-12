@@ -68,6 +68,7 @@ def ingest(c: Config, payload: dict) -> dict:
             s.upsert_plug(p["device_id"], p["nickname"], p.get("model", ""), p.get("ip", ""))
             rows = [(parse_utc(t), int(wh)) for t, wh in p.get("hourly", [])]
             s.upsert_energy(p["device_id"], rows)
+            s.upsert_daily(p["device_id"], [(d, int(wh)) for d, wh in p.get("daily", [])])
             s.set_power(p["device_id"], p.get("current_power_w"), now)
         s.set("last_ingest", utc_iso(now))
         s.set("last_ingest_plugs", str(len(payload.get("plugs", []))))
