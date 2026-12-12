@@ -49,6 +49,8 @@ function sheet(ss, name) {
 }
 
 function reset(sh) {
+  const filter = sh.getFilter();
+  if (filter) filter.remove();
   sh.getCharts().forEach((c) => sh.removeChart(c));
   sh.clear();
   sh.getBandings().forEach((b) => b.remove());
