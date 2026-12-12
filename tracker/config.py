@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
-# On the server the data lives outside the git checkout (DATA_DIR env var).
+load_dotenv(ROOT / ".env")  # early, so TRACKER_DATA_DIR from .env is honoured
+# On the server the data lives outside the git checkout (TRACKER_DATA_DIR).
 DATA_DIR = Path(os.getenv("TRACKER_DATA_DIR") or (ROOT / "data"))
 
 
