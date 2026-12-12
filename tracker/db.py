@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS notion_days (
     hash       TEXT,
     PRIMARY KEY (day, heater)
 );
+CREATE TABLE IF NOT EXISTS current_power (
+    device_id  TEXT PRIMARY KEY,
+    watts      INTEGER,
+    at_utc     TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS kv (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -49,8 +54,14 @@ def parse_utc(s: str) -> datetime:
 class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.con = sqlite3.connect(path)
+        self.con = sqlite3.connect(path, timeout=30)
         self.con.executescript(SCHEMA)
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     def close(self) -> None:
         self.con.commit()
@@ -88,6 +99,27 @@ class Store:
     def oldest_energy_utc(self) -> datetime | None:
         row = self.con.execute("SELECT MIN(start_utc) FROM energy_hourly").fetchone()
         return parse_utc(row[0]) if row and row[0] else None
+
+    def last_energy_utc(self, device_id: str) -> datetime | None:
+        row = self.con.execute(
+            "SELECT MAX(start_utc) FROM energy_hourly WHERE device_id=?", (device_id,)
+        ).fetchone()
+        return parse_utc(row[0]) if row and row[0] else None
+
+    def max_hourly_wh(self, device_id: str) -> int:
+        row = self.con.execute("SELECT MAX(wh) FROM energy_hourly WHERE device_id=?", (device_id,)).fetchone()
+        return int(row[0] or 0)
+
+    # current power (latest reading per plug)
+    def set_power(self, device_id: str, watts: int | None, at: datetime) -> None:
+        self.con.execute(
+            "INSERT INTO current_power VALUES (?,?,?) ON CONFLICT(device_id) DO UPDATE SET "
+            "watts=excluded.watts, at_utc=excluded.at_utc",
+            (device_id, watts, utc_iso(at)),
+        )
+
+    def powers(self) -> list[tuple[str, int | None, datetime]]:
+        return [(d, w, parse_utc(t)) for d, w, t in self.con.execute("SELECT device_id, watts, at_utc FROM current_power")]
 
     # weather
     def upsert_weather(self, rows: list[tuple[datetime, float]]) -> int:

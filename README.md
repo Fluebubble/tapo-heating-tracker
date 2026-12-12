@@ -12,26 +12,36 @@ Tracks how much electricity each electric heater uses, using Tapo P115 smart plu
 ## Architecture
 
 ```
- Tapo P115 plugs ──LAN──► collector (Windows PC, hourly) ──► SQLite (data/tracker.db)
- Open-Meteo ────────────►        │
-                                 ▼
-                        Notion: "Дни" (daily rows + charts), "Журнал настроек", "Управление"
-                                 ▲
- Telegram ◄──► bot (GitHub Actions, every ~5-15 min) — on/off switch, reports, manual input
+ Tapo P115 plugs ──LAN──► collector (Windows PC, every 15 min) ──HTTPS──► server (shared hosting, Flask/Passenger)
+                                                                            │  SQLite: hourly energy, weather, state
+ Open-Meteo (weather, forecast) ───────────────────────────────────────────►│
+                                                                            ├─► Notion: daily rows, settings log, tariffs, meter
+ Telegram ◄──── webhook (instant answers, buttons, charts) ─────────────────┘
 ```
 
-- `tracker/collect.py` — reads the plugs (hourly Wh for the last 7 days), outdoor temperature, stores everything in SQLite and writes one row per heater per day to Notion: kWh, cost, outdoor avg/min/max, heating degree days, kWh per degree day, set temperature/mode and room temperature from the settings log.
-- **On/off switch**: the checkbox *Автосбор включён* in the Notion database *Управление*. The collector checks it on every run; the bot toggles it with `/on` and `/off`. While it is off, the plugs keep ~7 days of hourly history, so nothing is lost if it is switched back on in time.
-- `tracker/bot.py` — stateless Telegram bot run by `.github/workflows/telegram-bot.yml`.
-- Non-secret settings (heaters, location, tariff, Notion IDs) live in `config.json`.
+- **PC collector** (`tracker/collect.py`): reads hourly Wh (last 7 days) and the current power of every plug and posts them to `/api/ingest`. Without a server it falls back to writing to Notion itself.
+- **Server** (`server/`): Flask app run by Passenger (cPanel "Setup Python App").
+  - `app.py` — Telegram webhook and the ingest API (bearer token).
+  - `bot.py` — menu keyboard and inline buttons: heater settings (heater → °C → mode), room temperature, charts, current power, summaries, month forecast, tariff with recalculation, meter readings, neighbour's share, auto-collect on/off.
+  - `charts.py` — matplotlib PNGs: hourly per day (with set temperature/mode bands), daily bars, consumption vs. outdoor temperature with trend lines, before/after a setting change.
+  - `tasks.py` — cron every 10 min: weather, Notion sync, alerts (full power for hours, plug or PC silent), morning summary, frost warning, weekly summary.
+- **Notion** stays the place to read and edit: *Дни* (daily rows + charts), *Журнал настроек* (a setting holds until the next entry; edits recompute all affected days), *Тарифы* (price valid from a date), *Счётчик*, *Управление* (auto-collect switch).
+
+## Server deployment (cPanel)
+
+1. Clone the repo into the home directory and create a Python app (Python 3.11+), application root = the clone, startup file `passenger_wsgi.py`, entry point `application`, URL = the (sub)domain.
+2. Install `requirements-server.txt` into the app's virtualenv.
+3. Create `.env` in the clone: `NOTION_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_CHAT_IDS`, `INGEST_TOKEN`, `WEBHOOK_SECRET`, `TRACKER_DATA_DIR` (outside the web root).
+4. Cron: `*/10 * * * * cd ~/tapo-heating-tracker && $PY -m server.tasks tick` and `*/5 * * * * PY=$PY bash ~/tapo-heating-tracker/scripts/deploy.sh` (auto-deploy from GitHub).
+5. `python -m server.tasks setup` registers the webhook and the command list.
 
 ## Roadmap
 
-1. [x] Connection check: find the plugs and show what data they provide
-2. [x] Collector: hourly energy + outdoor temperature into SQLite
-3. [x] Notion sync and dashboard, on/off switch
-4. [x] Telegram bot (daily summary, manual input, on/off)
-5. [ ] Month-end cost forecast, tariff with base price
+1. [x] Connection check
+2. [x] Collector, SQLite, weather
+3. [x] Notion sync, dashboard, on/off switch
+4. [x] Telegram bot v2 on the server: buttons, charts, tariff, meter, forecast, alerts
+5. [ ] Google Sheets monthly report with charts
 
 ## Setup (Windows 11)
 
@@ -67,19 +77,6 @@ If no plugs are found, look up each plug's IP in the Tapo app (plug → ⚙ → 
 2. Open the dashboard page in Notion → `•••` → *Connections* → add the integration.
 3. Double-click **`install_task.bat`**. It registers the task *TapoHeatingTracker* (every hour + after logon) and runs it once. Log: `data/collect.log`.
 4. `collect_now.bat` runs the collector by hand and prints the log (ignores the on/off switch).
-
-### Telegram bot (GitHub Actions)
-
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. In the GitHub repository: *Settings → Secrets and variables → Actions → New repository secret*:
-   - `TELEGRAM_BOT_TOKEN` — the bot token
-   - `NOTION_TOKEN` — the same Notion token as in `.env`
-   - `TELEGRAM_ALLOWED_CHAT_IDS` — your chat id (write anything to the bot; it answers with your id). Several ids: comma-separated.
-3. *Actions* tab → enable workflows if asked. The bot answers within ~5-15 minutes (GitHub schedules are best-effort) and sends a summary every morning.
-
-Commands: `/today`, `/week`, `/status`, `/on`, `/off`, `кухня 18 eco` (set temperature/mode), `комната спальня 19.5` (room temperature).
-
-Note: GitHub disables scheduled workflows in a repository with no commits for 60 days; re-enable it in the *Actions* tab if that happens.
 
 ## Troubleshooting
 

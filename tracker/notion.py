@@ -169,3 +169,13 @@ def set_enabled(n: Notion, control_page: str, enabled: bool) -> None:
 
 def report_run(n: Notion, control_page: str, when: datetime, status: str) -> None:
     n.update_page(control_page, {P_LAST_RUN: date_prop(when.isoformat(timespec="seconds")), P_STATUS: rich_text(status)})
+
+
+# tariffs and meter readings
+P_TARIFF_TITLE = "Тариф"
+P_TARIFF_FROM = "С даты"
+P_TARIFF_PRICE = "Цена €/кВт·ч"
+P_TARIFF_BASE = "Grundpreis €/мес"
+P_METER_TITLE = "Запись"
+P_METER_DATE = "Дата"
+P_METER_VALUE = "Показание кВт·ч"

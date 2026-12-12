@@ -10,3 +10,6 @@ data/
 .venv/
 __pycache__/
 *.pyc
+
+# Passenger restart marker
+tmp/

@@ -8,14 +8,45 @@
   "tariff_eur_per_kwh": 0.35,
   "heating_base_temperature_c": 18,
   "heaters": [
-    { "plug": "Tapo P115 mein raum", "name": "Спальня", "power_w": 2500 },
-    { "plug": "Tapo P115 alik",      "name": "Алик",    "power_w": null },
-    { "plug": "Tapo P115 Küche",     "name": "Кухня",   "power_w": 1600 },
-    { "plug": "Tapo P115 Toilette",  "name": "Туалет",  "power_w": 800 }
+    {
+      "plug": "Tapo P115 mein raum",
+      "name": "Спальня",
+      "power_w": 2500,
+      "shared_with": null
+    },
+    {
+      "plug": "Tapo P115 alik",
+      "name": "Алик",
+      "power_w": null,
+      "shared_with": "neighbor"
+    },
+    {
+      "plug": "Tapo P115 Küche",
+      "name": "Кухня",
+      "power_w": 1600,
+      "shared_with": null
+    },
+    {
+      "plug": "Tapo P115 Toilette",
+      "name": "Туалет",
+      "power_w": 800,
+      "shared_with": null
+    }
   ],
   "notion": {
     "days_data_source": "42cc3817-e630-81fd-bc4f-000bbc74af9b",
     "settings_log_data_source": "42cc3817-e630-8105-9256-000bc7ff9811",
-    "control_page": "42cc3817-e630-813c-acb1-ffdf99c2902d"
+    "control_page": "42cc3817-e630-813c-acb1-ffdf99c2902d",
+    "tariffs_data_source": "434c3817-e630-81e0-b8f6-000b76f2ee4a",
+    "meter_data_source": "434c3817-e630-8175-a19d-000b0aa73c14"
+  },
+  "server": {
+    "url": "https://strom.trots.stream"
+  },
+  "alerts": {
+    "full_power_hours": 4,
+    "anomaly_factor": 1.5,
+    "frost_c": -3,
+    "plug_silent_hours": 3
   }
 }

@@ -11,7 +11,7 @@ if (-not (Test-Path $Pythonw)) { throw "Virtual environment not found. Run setup
 $action = New-ScheduledTaskAction -Execute $Pythonw -Argument "-m tracker.collect" -WorkingDirectory $Root
 
 $hourly = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(7) `
-    -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
+    -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)
 $logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $logon.Delay = "PT3M"  # give Wi-Fi a moment after logon
 
@@ -23,12 +23,12 @@ $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" 
 try {
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger @($hourly, $logon) `
         -Settings $settings -Principal $principal -Force | Out-Null
-    Write-Host "Task '$TaskName' registered: every hour + 3 min after logon." -ForegroundColor Green
+    Write-Host "Task '$TaskName' registered: every 15 min + 3 min after logon." -ForegroundColor Green
 } catch {
-    Write-Host "Logon trigger not allowed without admin rights, registering hourly trigger only." -ForegroundColor Yellow
+    Write-Host "Logon trigger not allowed without admin rights, registering the 15-minute trigger only." -ForegroundColor Yellow
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $hourly `
         -Settings $settings -Principal $principal -Force | Out-Null
-    Write-Host "Task '$TaskName' registered: every hour (runs missed runs as soon as the PC is on)." -ForegroundColor Green
+    Write-Host "Task '$TaskName' registered: every 15 min (runs missed runs as soon as the PC is on)." -ForegroundColor Green
 }
 
 Write-Host "Running the collector once now..."
