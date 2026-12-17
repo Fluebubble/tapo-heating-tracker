@@ -62,6 +62,15 @@ def api_ingest():
     return jsonify(res)
 
 
+@app.get("/api/widget")
+def api_widget():
+    """Aggregate numbers for the iPhone widget. Public by design: no names of people, no settings."""
+    c = core.cfg()
+    with _lock:
+        data = core.cached("widget", 120, lambda: core.widget_data(c))
+    return jsonify(data)
+
+
 @app.get("/api/report")
 def api_report():
     """Read-only data for the Google Sheets report (Apps Script pulls it hourly)."""

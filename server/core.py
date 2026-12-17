@@ -267,3 +267,42 @@ def report_data(c: Config) -> dict:
         "forecast": {"month_kwh": f.month_kwh, "month_eur": f.month_eur, "forecast_kwh": f.forecast_kwh,
                      "forecast_eur": f.forecast_eur, "base_eur": f.base_eur, "days_left": f.days_left},
     }
+
+
+def widget_data(c: Config) -> dict:
+    """Compact, aggregate-only data for the iPhone widget (no tokens, no settings log)."""
+    from tracker.daily import day_bounds
+    from tracker.sync import heater_devices
+
+    with store() as s:
+        t = today(c)
+        week = summaries(c, s, t - timedelta(days=6), t)
+        f = month_forecast(c, s)
+        devices = heater_devices(c, s)
+        powers = {d: w for d, w, _ in s.powers()}
+        start, end = day_bounds(t, c.timezone)
+        hourly = [0.0] * 24
+        for device_id in devices:
+            for ts, wh in s.energy_between(device_id, start, end):
+                h = ts.astimezone(c.timezone).hour
+                hourly[h] += wh / 1000
+        last = s.get("last_ingest")
+    days = [{"date": d.isoformat(), "kwh": round(sum(x.kwh for x in xs), 2),
+             "eur": round(sum(x.cost_eur for x in xs), 2)} for d, xs in by_day(week).items()]
+    today_items = [x for x in week if x.day == t]
+    heaters = []
+    for device_id, name in sorted(devices.items(), key=lambda kv: kv[1]):
+        x = next((i for i in today_items if i.heater == name), None)
+        heaters.append({"name": name, "watts": powers.get(device_id), "kwh": round(x.kwh, 2) if x else 0.0})
+    return {
+        "updated": last,
+        "today": {"kwh": round(sum(x.kwh for x in today_items), 2),
+                  "eur": round(sum(x.cost_eur for x in today_items), 2),
+                  "out_avg": today_items[0].out_avg if today_items else None},
+        "hourly": [round(v, 2) for v in hourly],
+        "days": days,
+        "month": {"kwh": round(f.month_kwh, 1), "eur": round(f.month_eur, 2),
+                  "forecast_eur": round(f.forecast_eur + f.base_eur, 0), "days_left": f.days_left},
+        "heaters": heaters,
+        "price": tariffs(c).on(t).price,
+    }
